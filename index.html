@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Deal Opening - Cloud Sync</title>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+<style>
+/* Original UI Styles */
+body { font-family: Arial, sans-serif; background:#f4f4f4; padding:20px; }
+h1 { background:#25D366; color:white; padding:15px; text-align:center; border-radius:6px; }
+.container { background:white; padding:20px; border-radius:10px; max-width:700px; margin:auto; box-shadow:0 0 15px rgba(0,0,0,0.1); }
+input, select { width:100%; padding:10px; margin:6px 0; border-radius:5px; border:1px solid #ccc; font-size:14px; box-sizing:border-box; }
+textarea { width:100%; height:220px; margin-top:10px; padding:10px; border-radius:6px; border:1px solid #ccc; resize:none; }
+button { padding:12px; font-size:16px; border:none; border-radius:6px; cursor:pointer; margin: 5px 2px; }
+button:hover { opacity:0.9; }
+.addbtn { background:#007BFF; color:white; }
+button.edit { background:orange; color:white; margin: 0 2px; padding: 5px 10px; font-size: 12px;}
+button.delete { background:red; color:white; margin: 0 2px; padding: 5px 10px; font-size: 12px;}
+.managebtn, .nothingfreebtn, .toggleaddbtn { width:45px; height:42px; font-size:18px; padding:0; margin-left:auto; border-radius:6px; cursor:pointer; background:#25D366; color:white; }
+.dealrow { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+.column { display:flex; gap:10px; margin-top:10px; }
+#dealManager, #addNewFreeItemColumn { display:none; margin-top:10px; padding:10px; background:#eef5ff; border-radius:6px; }
+#dealTypeList, #selectedFreeItemsContainer { margin-top:10px; padding:10px; background:#f0f0f0; border-radius:5px; }
+#dealTypeList ul, #selectedFreeItemsContainer ul { list-style-type: disc; padding-left:20px; margin:0; }
+#dealTypeList li, #selectedFreeItemsContainer li { margin-bottom:6px; display:flex; align-items:center; justify-content:space-between; }
+.section { background:#f9f9f9; padding:10px; border-radius:6px; margin-bottom:10px; }
+.section strong { display:block; margin-bottom:6px; }
+.blink { color:red; animation: blink 1s infinite; font-weight: bold; }
+@keyframes blink { 50% { opacity:0; } }
+
+/* MODAL STYLES FOR LIVE TABLE */
+#tableModal {
+    display: none; 
+    position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%;
+    background-color: rgba(0,0,0,0.8); overflow: auto;
+}
+.modal-content {
+    background-color: white; margin: 2% auto; padding: 20px; border-radius: 10px; width: 95%; max-width: 1300px;
+}
+.close-btn { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+.close-btn:hover { color: black; }
+.table-wrapper { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+th { background: #25D366; color: white; position: sticky; top: 0; }
+</style>
+</head>
+<body>
+
+<h1>Deal Opening (Live)</h1>
+<div class="container">
+
+<div class="dealrow">
+  <select id="dealtype"></select>
+  <button class="addbtn managebtn" onclick="toggleDealManager()">⚙</button>
+</div>
+<div id="dealManager">
+  <div id="dealTypeList"></div>
+  <div id="addDealTypeContainer"></div>
+</div>
+
+<div class="section">
+  <strong>Customer Details</strong>
+  <input id="customer" placeholder="Customer Name">
+  <input id="phone" placeholder="Phone Number">
+  <input id="dob" placeholder="Date of Birth">
+  <input id="location" placeholder="Location">
+</div>
+
+<div class="section">
+  <strong>Car Details</strong>
+  <input id="car" placeholder="Car Model">
+  <input id="color" placeholder="Color">
+  <input id="vin" placeholder="VIN Number">
+</div>
+
+<div class="section">
+  <strong>Deal Prices</strong>
+  <input id="pubprice" placeholder="Published Price">
+  <input id="soldprice" placeholder="Sold Price">
+</div>
+
+<div class="section">
+  <strong>Free Items</strong>
+  <div class="dealrow">
+    <select id="freeitemdropdown"></select>
+    <button class="addbtn" onclick="addSelectedFreeItem()">Add</button>
+    <button class="nothingfreebtn" onclick="toggleFreeActions()">⚙</button>
+    <button class="toggleaddbtn" onclick="toggleAddNewFreeItem()">➕</button>
+  </div>
+  <div id="addNewFreeItemColumn" class="column">
+    <input id="newfreeitem" placeholder="Add New Free Item">
+    <button class="addbtn" onclick="addFreeItem()">Add</button>
+  </div>
+  <div id="selectedFreeItemsContainer">
+    <strong>Selected Free Items:</strong>
+    <ul id="selectedFreeItems"></ul>
+  </div>
+  <input id="customfreeitems" placeholder="Custom Free Items">
+</div>
+
+<div class="section">
+  <strong>Warranty & Service</strong>
+  <input id="warranty" placeholder="Warranty">
+  <input id="service" placeholder="Service">
+</div>
+
+<div class="section">
+  <strong>Deal Info</strong>
+  <input id="lead" placeholder="Lead Source">
+  <input id="dealno" placeholder="Deal Number">
+  <input id="source" placeholder="Source">
+  <input id="salesman" placeholder="Salesman Name">
+  <input id="additional" placeholder="Additional Details">
+</div>
+
+<button onclick="generateMessage()" class="addbtn">Generate Message</button>
+<button onclick="copyMessage()" class="addbtn">Copy Message</button>
+<button class="addbtn" onclick="saveDeal()">Save Deal</button>
+<button class="addbtn" onclick="downloadExcel()">Download Excel</button>
+<button class="addbtn" onclick="openTableModal()">View Table</button>
+<textarea id="output"></textarea>
+
+</div>
+
+<div id="tableModal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeTableModal()">&times;</span>
+        <h2>Live Cloud Deals</h2>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr><th>Date</th><th>Days</th><th>No</th><th>Customer</th><th>Car</th><th>Color</th><th>VIN</th><th>Sold Price</th><th>Warranty</th><th>Service</th><th>Published</th><th>Source</th><th>Salesman</th><th>Phone</th><th>Loc</th><th>DOB</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+// 1. FIREBASE SETUP
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, push, onValue, remove, set } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCElZY9lH9VUTtydhkSg26w6oqYCmB8qVU",
+  authDomain: "safna-lxms.firebaseapp.com",
+  databaseURL: "https://safna-lxms-default-rtdb.firebaseio.com",
+  projectId: "safna-lxms",
+  storageBucket: "safna-lxms.firebasestorage.app",
+  messagingSenderId: "921789477359",
+  appId: "1:921789477359:web:fcff1e8879ee747ed4861a"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let dealTypes = [], freeItems = [], selectedFreeItems = [], allDeals = {}, showFreeActions = false;
+
+const dealsRef = ref(db, "deals");
+const dtRef = ref(db, "settings/dealTypes");
+const fiRef = ref(db, "settings/freeItems");
+
+// 2. REAL-TIME SYNC
+onValue(dtRef, (snapshot) => {
+    dealTypes = snapshot.val() || ["LOCAL CASH DEAL", "FINANCE DEAL", "EXPORT DEAL"];
+    renderDealTypesUI();
+    renderDropdownDealTypes();
+});
+
+onValue(fiRef, (snapshot) => {
+    freeItems = snapshot.val() || ["Nothing Free", "With Free RTA Registration", "With Free Tinting"];
+    renderDropdownFreeItems();
+});
+
+// THIS LISTENER SYNC DELETES ACROSS ALL SYSTEMS
+onValue(dealsRef, (snapshot) => {
+    allDeals = snapshot.val() || {};
+    renderTable(); 
+});
+
+// 3. UI RENDERING & ACTIONS
+window.toggleDealManager = () => {
+    const box = document.getElementById("dealManager");
+    box.style.display = box.style.display === "none" ? "block" : "none";
+};
+
+function renderDealTypesUI() {
+    const container = document.getElementById("dealTypeList");
+    container.innerHTML = "<strong>Deal Types:</strong><ul></ul>";
+    const ul = container.querySelector("ul");
+    dealTypes.forEach((type, index) => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span>${type}</span>
+                        <div>
+                            <button class="edit" onclick="editType(${index})">✏️</button>
+                            <button class="delete" onclick="deleteType(${index})">❌</button>
+                        </div>`;
+        ul.appendChild(li);
+    });
+    const addContainer = document.getElementById("addDealTypeContainer");
+    addContainer.innerHTML = "";
+    const addBtn = document.createElement("button");
+    addBtn.textContent = "Add New Deal Type"; addBtn.className = "addbtn";
+    addBtn.onclick = () => { const val = prompt("Enter Deal Type"); if (val) { dealTypes.push(val); set(dtRef, dealTypes); } };
+    addContainer.appendChild(addBtn);
+}
+
+window.editType = (i) => { const val = prompt("Edit Deal Type", dealTypes[i]); if (val) { dealTypes[i] = val; set(dtRef, dealTypes); } };
+window.deleteType = (i) => { if (confirm("Delete Deal Type?")) { dealTypes.splice(i, 1); set(dtRef, dealTypes); } };
+
+function renderDropdownDealTypes() {
+    const dropdown = document.getElementById("dealtype");
+    dropdown.innerHTML = "";
+    dealTypes.forEach(type => { const option = document.createElement("option"); option.text = type; dropdown.add(option); });
+}
+
+function renderDropdownFreeItems() {
+    const dropdown = document.getElementById("freeitemdropdown");
+    dropdown.innerHTML = "";
+    freeItems.forEach(item => { const option = document.createElement("option"); option.text = item; dropdown.add(option); });
+}
+
+window.toggleFreeActions = () => { showFreeActions = !showFreeActions; renderSelectedFreeItems(); };
+window.toggleAddNewFreeItem = () => { const col = document.getElementById("addNewFreeItemColumn"); col.style.display = col.style.display === "none" ? "flex" : "none"; };
+
+window.addFreeItem = () => {
+    const val = document.getElementById("newfreeitem").value.trim();
+    if (!val) return;
+    freeItems.push(val);
+    set(fiRef, freeItems);
+    document.getElementById("newfreeitem").value = "";
+};
+
+window.addSelectedFreeItem = () => {
+    const val = document.getElementById("freeitemdropdown").value;
+    if (!val || selectedFreeItems.includes(val)) return;
+    selectedFreeItems.push(val);
+    renderSelectedFreeItems();
+};
+
+window.renderSelectedFreeItems = () => {
+    const container = document.getElementById("selectedFreeItems"); container.innerHTML = "";
+    selectedFreeItems.forEach((item, index) => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span>${item}</span>
+                        <div>
+                            ${showFreeActions ? `<button class="edit" onclick="editSelected(${index})">✏️</button>` : ''}
+                            <button class="delete" onclick="removeSelected(${index})">❌</button>
+                        </div>`;
+        container.appendChild(li);
+    });
+};
+
+window.removeSelected = (i) => { selectedFreeItems.splice(i, 1); renderSelectedFreeItems(); };
+window.editSelected = (i) => { const val = prompt("Edit Item", selectedFreeItems[i]); if (val) { selectedFreeItems[i] = val; renderSelectedFreeItems(); } };
+
+// 4. MESSAGE GENERATION
+window.generateMessage = () => {
+    const freeText = selectedFreeItems.join(", ") + (document.getElementById("customfreeitems").value ? ", " + document.getElementById("customfreeitems").value : "");
+    const message = `${document.getElementById("dealtype").value}\n\n` +
+        `${document.getElementById("customer").value}\n\n` +
+        `${document.getElementById("car").value}\n${document.getElementById("color").value}\n${document.getElementById("vin").value}\n\n` +
+        `Published Price : ${document.getElementById("pubprice").value}\n` +
+        `Sold Price : ${document.getElementById("soldprice").value}\n` +
+        `${freeText ? freeText + "\n\n" : ""}` +
+        `${document.getElementById("warranty").value}\n` +
+        `${document.getElementById("service").value ? document.getElementById("service").value + "\n\n" : ""}` +
+        `Ph No : ${document.getElementById("phone").value}\n\n` +
+        `${document.getElementById("location").value}\n${document.getElementById("dob").value}\n\n` +
+        `Deal No : ${document.getElementById("dealno").value}\n` +
+        `${document.getElementById("additional").value ? "Additional Details: " + document.getElementById("additional").value : ""}`;
+    document.getElementById("output").value = message;
+};
+
+window.copyMessage = () => { const text = document.getElementById("output"); text.select(); navigator.clipboard.writeText(text.value); alert("Message Copied"); };
+
+// 5. DATA MANAGEMENT (Cloud Based)
+window.saveDeal = () => {
+    const deal = {
+        timestamp: new Date().toISOString(),
+        dealType: document.getElementById("dealtype").value,
+        customer: document.getElementById("customer").value,
+        car: document.getElementById("car").value,
+        color: document.getElementById("color").value,
+        vin: document.getElementById("vin").value,
+        pubprice: document.getElementById("pubprice").value,
+        soldprice: document.getElementById("soldprice").value,
+        freeItems: selectedFreeItems.join(", ") + (document.getElementById("customfreeitems").value ? ", " + document.getElementById("customfreeitems").value : ""),
+        warranty: document.getElementById("warranty").value,
+        service: document.getElementById("service").value,
+        lead: document.getElementById("lead").value,
+        dealNo: document.getElementById("dealno").value,
+        source: document.getElementById("source").value,
+        salesman: document.getElementById("salesman").value,
+        phone: document.getElementById("phone").value,
+        location: document.getElementById("location").value,
+        dob: document.getElementById("dob").value,
+        additional: document.getElementById("additional").value
+    };
+    push(dealsRef, deal);
+    alert("Deal Saved to Cloud!");
+};
+
+window.downloadExcel = () => {
+    const dataArray = Object.values(allDeals);
+    if (dataArray.length === 0) { alert("No deals found!"); return; }
+    const ws = XLSX.utils.json_to_sheet(dataArray);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "CloudDeals");
+    XLSX.writeFile(wb, "Deals_Sync.xlsx");
+};
+
+// 6. LIVE TABLE LOGIC (Reactive Update)
+window.openTableModal = () => { document.getElementById("tableModal").style.display = "block"; };
+window.closeTableModal = () => { document.getElementById("tableModal").style.display = "none"; };
+
+function renderTable() {
+    const tbody = document.getElementById("tableBody");
+    const dataKeys = Object.keys(allDeals);
+    
+    tbody.innerHTML = dataKeys.map(key => {
+        const d = allDeals[key];
+        const diffDays = Math.floor((new Date() - new Date(d.timestamp)) / (1000 * 60 * 60 * 24));
+        const blinkClass = diffDays > 14 ? 'blink' : '';
+        return `<tr>
+            <td>${new Date(d.timestamp).toLocaleDateString()}</td>
+            <td class="${blinkClass}">${diffDays}</td>
+            <td>${d.dealNo}</td>
+            <td>${d.customer}</td>
+            <td>${d.car}</td>
+            <td>${d.color}</td>
+            <td>${d.vin}</td>
+            <td>${d.soldprice}</td>
+            <td>${d.warranty}</td>
+            <td>${d.service}</td>
+            <td>${d.pubprice}</td>
+            <td>${d.source}</td>
+            <td>${d.salesman}</td>
+            <td>${d.phone}</td>
+            <td>${d.location}</td>
+            <td>${d.dob}</td>
+            <td>
+                <button class="delete" onclick="deleteDealCloud('${key}')">Delete</button>
+                <button class="edit" onclick="editDealCloud('${key}')">Edit</button>
+            </td>
+        </tr>`;
+    }).join("");
+}
+
+window.deleteDealCloud = (key) => { if(confirm("Delete this deal permanently?")) remove(ref(db, `deals/${key}`)); };
+
+window.editDealCloud = (key) => {
+    const deal = allDeals[key];
+    document.getElementById("dealtype").value = deal.dealType;
+    document.getElementById("customer").value = deal.customer;
+    document.getElementById("car").value = deal.car;
+    document.getElementById("color").value = deal.color;
+    document.getElementById("vin").value = deal.vin;
+    document.getElementById("pubprice").value = deal.pubprice;
+    document.getElementById("soldprice").value = deal.soldprice;
+    selectedFreeItems = deal.freeItems ? deal.freeItems.split(",").map(f => f.trim()) : [];
+    renderSelectedFreeItems();
+    document.getElementById("warranty").value = deal.warranty;
+    document.getElementById("service").value = deal.service;
+    document.getElementById("lead").value = deal.lead;
+    document.getElementById("dealno").value = deal.dealNo;
+    document.getElementById("source").value = deal.source;
+    document.getElementById("salesman").value = deal.salesman;
+    document.getElementById("phone").value = deal.phone;
+    document.getElementById("location").value = deal.location;
+    document.getElementById("dob").value = deal.dob;
+    document.getElementById("additional").value = deal.additional;
+
+    remove(ref(db, `deals/${key}`));
+    closeTableModal();
+    alert("Deal loaded for editing! Click 'Save Deal' when finished.");
+};
+</script>
+</body>
+</html>
